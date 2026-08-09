@@ -166,6 +166,26 @@ class Storage:
                 chunks.append(chunk)
             
             return chunks
+
+    def list_all_chunks(self) -> List[Dict]:
+        """返回所有分块，附带文件路径、标题和 embedding。"""
+        with self._get_connection() as conn:
+            cursor = conn.execute("""
+                SELECT f.path, f.title, c.seq, c.heading, c.text, e.vector
+                FROM chunks c
+                JOIN files f ON f.id = c.file_id
+                JOIN embeddings e ON e.chunk_id = c.id
+                ORDER BY f.path, c.seq
+            """)
+
+            chunks = []
+            for row in cursor.fetchall():
+                chunk = dict(row)
+                chunk['embedding'] = json.loads(chunk['vector'])
+                del chunk['vector']
+                chunks.append(chunk)
+
+            return chunks
     
     def delete_file(self, path: str) -> bool:
         """删除文件及其所有分块"""
