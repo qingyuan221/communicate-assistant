@@ -1,8 +1,10 @@
 import os
 import hashlib
+import zipfile
 from pathlib import Path
 from typing import Dict, List, Set
 from datetime import datetime
+from xml.etree import ElementTree
 
 from .text import chunk_text
 from .embeddings import embed_text
@@ -25,7 +27,7 @@ def ingest(settings: Dict) -> Dict:
     storage = Storage(db_path)
     
     # 支持的扩展名
-    extensions = {'.md', '.markdown', '.txt'}
+    extensions = {'.md', '.markdown', '.txt', '.docx'}
     
     # 扫描文件
     current_files = set()
@@ -61,10 +63,9 @@ def ingest(settings: Dict) -> Dict:
 
 def _process_file(file_path: Path, storage: Storage, settings: Dict) -> str:
     """处理单个文件，返回 'added', 'updated', 或 'skipped'"""
-    # 读取文件
+    # 读取文件（docx 走 zip+XML，其余按文本编码读取）
     try:
-        with open(file_path, 'r', encoding='utf-8') as f:
-            content = f.read()
+        content = _read_file_text(file_path)
     except Exception as e:
         print(f"读取文件失败 {file_path}: {e}")
         return 'skipped'
@@ -111,6 +112,42 @@ def _process_file(file_path: Path, storage: Storage, settings: Dict) -> str:
     storage.replace_file_chunks(file_id, chunks_data)
     
     return 'updated' if existing else 'added'
+
+
+def _read_file_text(file_path: Path) -> str:
+    """按文件类型读取文本。"""
+    if file_path.suffix.lower() == '.docx':
+        return _read_docx(file_path)
+    return _read_text_file(file_path)
+
+
+def _read_text_file(file_path: Path) -> str:
+    raw = file_path.read_bytes()
+    for encoding in ('utf-8', 'gb18030', 'latin-1'):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode('utf-8', errors='replace')
+
+
+def _read_docx(file_path: Path) -> str:
+    """从 .docx 的 word/document.xml 中提取所有段落文本。"""
+    with zipfile.ZipFile(file_path) as archive:
+        try:
+            xml_data = archive.read('word/document.xml')
+        except KeyError as exc:
+            raise ValueError(f'不是有效的 docx 文件: {file_path}') from exc
+
+    root = ElementTree.fromstring(xml_data)
+    ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    paragraphs = []
+    for para in root.iter(f'{{{ns}}}p'):
+        texts = [node.text or '' for node in para.iter(f'{{{ns}}}t')]
+        line = ''.join(texts).strip()
+        if line:
+            paragraphs.append(line)
+    return '\n'.join(paragraphs)
 
 
 def _extract_heading(text: str) -> str:

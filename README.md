@@ -4,6 +4,8 @@
 
 ## 使用
 
+支持 `.md`、`.markdown`、`.txt`、`.docx`（旧版二进制 `.doc` 暂不支持）。
+
 ```powershell
 python -m agent.cli ingest
 python -m agent.cli search "关键词"
