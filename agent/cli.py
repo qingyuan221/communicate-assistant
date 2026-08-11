@@ -5,6 +5,7 @@ from pathlib import Path
 from .agent import run_agent
 from .ingest import ingest
 from .search import search_notes
+from .tools import execute_tool
 
 
 def main():
@@ -39,6 +40,20 @@ def main():
     chat_parser = subparsers.add_parser('chat', help='交互式对话')
     chat_parser.add_argument('--db-path', default='data/agent.db', help='数据库路径 (默认: data/agent.db)')
 
+    archive_parser = subparsers.add_parser('archive', help='归档文档')
+    archive_parser.add_argument('identifier', help='文档路径或标题')
+    archive_parser.add_argument('--apply', action='store_true', help='真正执行归档，默认只预览')
+    archive_parser.add_argument('--dest', default='archive', help='归档目录 (默认: archive)')
+    archive_parser.add_argument('--notes-dir', default='notes/', help='笔记目录路径 (默认: notes/)')
+    archive_parser.add_argument('--db-path', default='data/agent.db', help='数据库路径 (默认: data/agent.db)')
+
+    summarize_parser = subparsers.add_parser('summarize', help='生成文档摘要')
+    summarize_parser.add_argument('identifier', help='文档路径或标题')
+    summarize_parser.add_argument('--write', action='store_true', help='将摘要写入文件，默认只显示')
+    summarize_parser.add_argument('--max-chars', type=int, default=600, help='摘要最大字符数 (默认: 600)')
+    summarize_parser.add_argument('--notes-dir', default='notes/', help='笔记目录路径 (默认: notes/)')
+    summarize_parser.add_argument('--db-path', default='data/agent.db', help='数据库路径 (默认: data/agent.db)')
+
     args = parser.parse_args()
 
     if not args.command:
@@ -53,6 +68,10 @@ def main():
         _cmd_ask(args)
     elif args.command == 'chat':
         _cmd_chat(args)
+    elif args.command == 'archive':
+        _cmd_archive(args)
+    elif args.command == 'summarize':
+        _cmd_summarize(args)
     else:
         print(f'未知命令: {args.command}')
         sys.exit(1)
@@ -164,6 +183,37 @@ def _cmd_chat(args):
         except Exception as exc:
             print(f'\n错误: {exc}')
             continue
+
+
+def _cmd_archive(args):
+    """执行归档命令"""
+    _require_db(args.db_path)
+    settings = {
+        'db_path': args.db_path,
+        'notes_dir': args.notes_dir,
+    }
+    result = execute_tool('archive_document', {
+        'identifier': args.identifier,
+        'destination': args.dest,
+        'apply': args.apply,
+    }, settings)
+    print(result)
+
+
+def _cmd_summarize(args):
+    """执行摘要命令"""
+    _require_db(args.db_path)
+    settings = {
+        'db_path': args.db_path,
+        'notes_dir': args.notes_dir,
+        'data_dir': '.agent_data',
+    }
+    result = execute_tool('summarize_document', {
+        'identifier': args.identifier,
+        'max_chars': args.max_chars,
+        'write': args.write,
+    }, settings)
+    print(result)
 
 
 if __name__ == '__main__':

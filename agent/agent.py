@@ -2,7 +2,8 @@ import re
 from typing import Tuple, List, Dict, Optional
 from datetime import datetime
 
-from .tools import execute_tool
+from .tools import execute_tool, TOOLS
+from .storage import Storage
 
 
 # 上下文管理配置
@@ -35,7 +36,7 @@ def run_agent(
         return "请输入有效的问题或指令。", history
     
     # 意图路由
-    intent = _route_intent(user_input)
+    intent, extra_args = _route_intent(user_input)
     
     # 执行对应的工具
     result_text = ""
@@ -49,6 +50,32 @@ def run_agent(
             result_text = "请指定要读取的文档名称或路径。"
         else:
             result_text = execute_tool("read_document", {"identifier": identifier}, settings)
+    elif intent == "archive":
+        # 提取文档标识符，默认 apply=False
+        identifier = _extract_identifier(user_input)
+        if not identifier:
+            result_text = "请指定要归档的文档名称或路径。"
+        else:
+            # 从 extra_args 中获取 apply 参数，默认为 False
+            apply = extra_args.get('apply', False)
+            result_text = execute_tool(
+                "archive_document", 
+                {"identifier": identifier, "apply": apply},
+                settings
+            )
+    elif intent == "summarize":
+        # 提取文档标识符
+        identifier = _extract_identifier(user_input)
+        if not identifier:
+            result_text = "请指定要摘要的文档名称或路径。"
+        else:
+            # 从 extra_args 中获取 write 参数，默认为 False
+            write = extra_args.get('write', False)
+            result_text = execute_tool(
+                "summarize_document", 
+                {"identifier": identifier, "write": write},
+                settings
+            )
     else:  # search
         # 提取查询
         query = _extract_query(user_input)
@@ -81,29 +108,47 @@ def run_agent(
     return result_text, history
 
 
-def _route_intent(text: str) -> str:
+def _route_intent(text: str) -> Tuple[str, Dict]:
     """
     意图路由
     
-    返回: "list", "read", 或 "search"
+    Returns:
+        (intent, extra_args): 意图名称和额外参数
     """
     text_lower = text.lower()
+    
+    # 归档意图（最高优先级）
+    archive_keywords = ["归档", "archive", "移入归档", "移到归档"]
+    if any(keyword in text_lower for keyword in archive_keywords):
+        # 检查是否包含 --apply 或 "确认" 等关键词
+        extra_args = {'apply': False}
+        if '--apply' in text or '确认归档' in text or '执行归档' in text:
+            extra_args['apply'] = True
+        return "archive", extra_args
+    
+    # 摘要意图
+    summarize_keywords = ["摘要", "总结", "summarize", "summary", "概括"]
+    if any(keyword in text_lower for keyword in summarize_keywords):
+        # 检查是否包含 --write 或 "保存" 等关键词
+        extra_args = {'write': False}
+        if '--write' in text or '保存摘要' in text or '写入文件' in text:
+            extra_args['write'] = True
+        return "summarize", extra_args
     
     # 列出文档意图
     list_keywords = ["列", "列表", "list", "全部", "所有", "文档列表", "显示所有"]
     if any(keyword in text_lower for keyword in list_keywords):
-        return "list"
+        return "list", {}
     
     # 读取文档意图
     read_keywords = ["读", "打开", "read", "查看", "显示", "全文"]
-    # 需要包含文档标识符的提示
     if any(keyword in text_lower for keyword in read_keywords):
         # 检查是否包含可能的文件名或标题
         if _extract_identifier(text):
-            return "read"
+            return "read", {}
     
     # 默认搜索
-    return "search"
+    return "search", {}
 
 
 def _extract_identifier(text: str) -> Optional[str]:
@@ -111,7 +156,7 @@ def _extract_identifier(text: str) -> Optional[str]:
     从文本中提取文档标识符（路径或标题）
     """
     # 尝试匹配带扩展名的文件路径
-    file_pattern = r'[a-zA-Z0-9_\-.]+\.(md|markdown|txt)'
+    file_pattern = r'[a-zA-Z0-9_\-.]+\.(?:md|markdown|txt)'
     matches = re.findall(file_pattern, text, re.IGNORECASE)
     if matches:
         return matches[0]
@@ -125,14 +170,17 @@ def _extract_identifier(text: str) -> Optional[str]:
                 if group:
                     return group
     
-    # 尝试匹配"读/打开/查看"后面的内容
-    read_patterns = [
+    # 尝试匹配"读/打开/查看/归档/摘要"后面的内容
+    patterns = [
         r'读[了取一下]?\s*([^\s，,。.！!？?]+)',
         r'打开\s*([^\s，,。.！!？?]+)',
         r'查看\s*([^\s，,。.！!？?]+)',
         r'显示\s*([^\s，,。.！!？?]+)',
+        r'归档\s*([^\s，,。.！!？?]+)',
+        r'摘要\s*([^\s，,。.！!？?]+)',
+        r'总结\s*([^\s，,。.！!？?]+)',
     ]
-    for pattern in read_patterns:
+    for pattern in patterns:
         match = re.search(pattern, text)
         if match:
             return match.group(1).strip()
