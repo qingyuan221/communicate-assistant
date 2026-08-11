@@ -16,3 +16,19 @@ python -m agent.cli chat
 - API Key 等敏感信息通过环境变量或 `.env` 提供，不要写进代码
 - `.env`、`*.key`、`*.pem`、`secrets.*` 已被 `.gitignore` 忽略
 - 提交前先检查 `git status` 和 `git diff`，避免把密钥带进提交
+
+## 接入真实 API
+
+设置环境变量后，检索会自动改用 OpenAI embedding，问答会改用 LLM 工具循环：
+
+```powershell
+$env:OPENAI_API_KEY="sk-..."
+$env:EMBEDDING_PROVIDER="auto"
+$env:OPENAI_EMBEDDING_MODEL="text-embedding-3-small"
+$env:CHAT_MODEL="gpt-4o-mini"
+$env:OPENAI_BASE_URL="https://api.openai.com/v1"
+```
+
+- `EMBEDDING_PROVIDER`：`auto`（有 key 用 API，否则本地）/ `local` / `openai`
+- 没有配置 key 时自动回退到本地哈希向量和规则路由，项目依然完整可用
+- 也可以换成任何 OpenAI 兼容服务（DeepSeek、本地 vLLM 等），只需改 `OPENAI_BASE_URL`

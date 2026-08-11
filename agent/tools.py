@@ -357,7 +357,7 @@ def _execute_archive(args: Dict[str, Any], settings: Dict) -> str:
         
         # 重新摄入文件到新位置
         from .ingest import _process_file
-        _process_file(final_dest_path, storage)
+        _process_file(final_dest_path, storage, settings)
         
         # 记录操作日志
         storage.log_action(

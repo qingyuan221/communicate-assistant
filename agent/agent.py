@@ -1,9 +1,11 @@
 import re
+import os
 from typing import Tuple, List, Dict, Optional
 from datetime import datetime
 
 from .tools import execute_tool, TOOLS
 from .storage import Storage
+from .llm import run_llm_agent
 
 
 # 上下文管理配置
@@ -34,6 +36,13 @@ def run_agent(
     user_input = user_input.strip()
     if not user_input:
         return "请输入有效的问题或指令。", history
+
+    # 配置了 API key 时优先走 LLM 工具循环，失败则回退本地规则路由
+    if settings.get('openai_api_key') or os.environ.get('OPENAI_API_KEY'):
+        try:
+            return run_llm_agent(user_input, settings, history)
+        except Exception:
+            pass
     
     # 意图路由
     intent, extra_args = _route_intent(user_input)

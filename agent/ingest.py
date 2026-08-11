@@ -4,8 +4,8 @@ from pathlib import Path
 from typing import Dict, List, Set
 from datetime import datetime
 
-from .text import chunk_text, tokenize
-from .embeddings import embed_tokens
+from .text import chunk_text
+from .embeddings import embed_text
 from .storage import Storage
 
 
@@ -41,7 +41,7 @@ def ingest(settings: Dict) -> Dict:
             current_files.add(str(file_path))
             
             # 处理文件
-            result = _process_file(file_path, storage)
+            result = _process_file(file_path, storage, settings)
             if result == 'added':
                 stats['added'] += 1
             elif result == 'updated':
@@ -59,7 +59,7 @@ def ingest(settings: Dict) -> Dict:
     return stats
 
 
-def _process_file(file_path: Path, storage: Storage) -> str:
+def _process_file(file_path: Path, storage: Storage, settings: Dict) -> str:
     """处理单个文件，返回 'added', 'updated', 或 'skipped'"""
     # 读取文件
     try:
@@ -90,9 +90,8 @@ def _process_file(file_path: Path, storage: Storage) -> str:
         # 提取标题（如果是markdown）
         heading = _extract_heading(chunk)
         
-        # 分词并生成向量
-        tokens = tokenize(chunk)
-        embedding = embed_tokens(tokens, dim=256)
+        # 生成向量（默认本地，配置 API 后自动切换）
+        embedding = embed_text(chunk, settings)
         
         chunks_data.append({
             'text': chunk,
